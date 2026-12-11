@@ -796,3 +796,122 @@ select option {
   color: var(--accent-soft);
   border-bottom-color: transparent;
 }
+
+/* ---------- Phase 5: update banner, install hint, charging mode ---------- */
+.update-banner {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  inset-inline: 14px;
+  z-index: 60;
+  max-width: 532px;
+  margin: 0 auto;
+  display: block;
+  width: calc(100% - 28px);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 1.05rem;
+  border: none;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.theme-caption {
+  text-align: center;
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 0.92rem;
+  margin-top: 2px;
+}
+
+.install-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.install-hint button {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 6px;
+  flex: none;
+}
+
+.charging-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: radial-gradient(120% 90% at 50% 0%, #0a1f18 0%, #04080a 78%);
+  color: #fdfbf3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px
+    calc(env(safe-area-inset-bottom, 0px) + 16px);
+  text-align: center;
+}
+
+.charging-exit {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  inset-inline-end: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: rgba(253, 251, 243, 0.8);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.charging-clock {
+  font-size: clamp(5.5rem, 26vw, 11rem);
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: #f3e5b8;
+  text-shadow: 0 0 42px rgba(212, 175, 55, 0.35);
+}
+
+.charging-seconds {
+  font-size: 0.38em;
+  color: rgba(243, 229, 184, 0.65);
+}
+
+.charging-weekday {
+  font-size: clamp(1.6rem, 7vw, 2.6rem);
+  font-weight: 800;
+  color: #d4af37;
+}
+
+.charging-date {
+  font-size: clamp(1.15rem, 5vw, 1.7rem);
+  font-weight: 700;
+  color: rgba(253, 251, 243, 0.85);
+}
+
+.charging-date.hijri {
+  color: rgba(243, 229, 184, 0.9);
+}
+
+.charging-hint {
+  margin-top: 28px;
+  color: rgba(253, 251, 243, 0.45);
+  font-size: 0.95rem;
+  font-weight: 600;
+}

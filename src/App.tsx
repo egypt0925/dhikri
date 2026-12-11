@@ -18,7 +18,7 @@ import { verseAudioUrl, verseOfDay } from './lib/verses';
 
 /* ============================== Types & settings ============================== */
 
-type ThemeId = 'emerald' | 'night' | 'sand' | 'sky';
+type ThemeId = 'emerald' | 'night' | 'sand' | 'sky' | 'auto';
 type ClockType = 'digital' | 'analog';
 type TabId = 'home' | 'adhkar' | 'tasbih' | 'prayer' | 'settings';
 
@@ -39,6 +39,11 @@ const THEMES: { id: ThemeId; label: string; swatch: string }[] = [
   { id: 'night', label: 'ليلي', swatch: 'linear-gradient(145deg,#1b2740,#070b14)' },
   { id: 'sand', label: 'رملي', swatch: 'linear-gradient(145deg,#f3e9d2,#d9c08a)' },
   { id: 'sky', label: 'سماوي', swatch: 'linear-gradient(145deg,#2a7ab5,#0d3a5c)' },
+  {
+    id: 'auto',
+    label: 'تلقائي حسب الجهاز',
+    swatch: 'linear-gradient(90deg,#0f5c44 50%,#101623 50%)',
+  },
 ];
 
 const TABS: { id: TabId; label: string; icon: string }[] = [
@@ -97,6 +102,45 @@ const RECORDINGS: Record<'morning' | 'evening', Record<ReciterId, string>> = {
 
 const IOS_LIMITS_NOTE =
   'تنبيه: على iPhone تعمل الإشعارات والتذكير الصوتي أثناء فتح التطبيق. تشغيل الصوت تلقائيًا والتطبيق مغلق أو في الخلفية يخضع لقيود نظام iOS ولا يمكن ضمانه من تطبيق ويب.';
+
+/**
+ * Show a system notification, preferring the service worker registration
+ * (required on iOS PWAs), then the Notification constructor.
+ * Returns true if a notification was shown.
+ */
+async function showSystemNotification(body: string): Promise<boolean> {
+  if (!('Notification' in window) || Notification.permission !== 'granted') {
+    return false;
+  }
+  const options: NotificationOptions = {
+    body,
+    icon: 'https://dhikri-dual-date-clock.lovable.app/icons/icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+  };
+  try {
+    if ('serviceWorker' in navigator) {
+      // serviceWorker.ready never resolves when no SW is registered
+      // (e.g. dev), so race it against a short timeout.
+      const registration = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
+      ]);
+      if (registration) {
+        await registration.showNotification('ذِكري', options);
+        return true;
+      }
+    }
+  } catch {
+    // fall through to the constructor / toast
+  }
+  try {
+    new Notification('ذِكري', options);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /* ============================== Small shared UI ============================== */
 
@@ -167,22 +211,26 @@ function ThemePicker({
   theme: ThemeId;
   onChange: (t: ThemeId) => void;
 }) {
+  const selected = THEMES.find((t) => t.id === theme);
   return (
-    <div className="theme-swatches" role="radiogroup" aria-label="لون وخلفية الساعة">
-      {THEMES.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="radio"
-          aria-checked={theme === t.id}
-          aria-label={t.label}
-          title={t.label}
-          className={`swatch${theme === t.id ? ' selected' : ''}`}
-          style={{ background: t.swatch }}
-          onClick={() => onChange(t.id)}
-        />
-      ))}
-    </div>
+    <>
+      <div className="theme-swatches" role="radiogroup" aria-label="لون وخلفية الساعة">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="radio"
+            aria-checked={theme === t.id}
+            aria-label={t.label}
+            title={t.label}
+            className={`swatch${theme === t.id ? ' selected' : ''}`}
+            style={{ background: t.swatch }}
+            onClick={() => onChange(t.id)}
+          />
+        ))}
+      </div>
+      {selected && <div className="theme-caption">{selected.label}</div>}
+    </>
   );
 }
 
@@ -266,6 +314,113 @@ function AnalogClock({ now, showSeconds }: { now: Date; showSeconds: boolean }) 
   );
 }
 
+/* ============================== Charging mode (§9) ============================== */
+
+type WakeLockSentinelLike = { release: () => Promise<void> };
+
+function ChargingMode({ onExit }: { onExit: () => void }) {
+  const now = useNow(250);
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+
+  // Keep the screen awake while charging mode is open (best-effort:
+  // Wake Lock is not available in every iOS version/context).
+  useEffect(() => {
+    let sentinel: WakeLockSentinelLike | null = null;
+    let cancelled = false;
+    const wakeLock = (
+      navigator as Navigator & {
+        wakeLock?: { request: (type: 'screen') => Promise<WakeLockSentinelLike> };
+      }
+    ).wakeLock;
+
+    const acquire = async () => {
+      if (!wakeLock || document.visibilityState !== 'visible') return;
+      try {
+        const s = await wakeLock.request('screen');
+        if (cancelled) {
+          s.release().catch(() => undefined);
+        } else {
+          sentinel = s;
+        }
+      } catch {
+        // denied / unsupported — charging clock still works
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void acquire();
+    };
+
+    void acquire();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisibility);
+      sentinel?.release().catch(() => undefined);
+    };
+  }, []);
+
+  return (
+    <div
+      className="charging-overlay"
+      role="button"
+      aria-label="وضع الشحن — اضغط للخروج"
+      onClick={onExit}
+    >
+      <button type="button" className="charging-exit" aria-label="إغلاق وضع الشحن">
+        ✕
+      </button>
+      <div className="charging-clock">
+        {hh}:{mm}
+        <span className="charging-seconds">:{ss}</span>
+      </div>
+      <div className="charging-weekday">{WEEKDAYS[now.getDay()]}</div>
+      <div className="charging-date">
+        {now.getDate()} {MONTHS[now.getMonth()]} {now.getFullYear()} م
+      </div>
+      <div className="charging-date hijri">{hijriDate(now)}</div>
+      <div className="charging-hint">اضغط في أي مكان للخروج</div>
+    </div>
+  );
+}
+
+function isStandalone(): boolean {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & { standalone?: boolean }).standalone === true
+  );
+}
+
+function InstallHint() {
+  const [dismissed, setDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('dhikri:install-hint-dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  if (dismissed || isStandalone()) return null;
+  const dismiss = () => {
+    try {
+      localStorage.setItem('dhikri:install-hint-dismissed', '1');
+    } catch {
+      // storage unavailable — hint just hides for this session
+    }
+    setDismissed(true);
+  };
+  return (
+    <div className="card install-hint">
+      <span>
+        📲 لتثبيت التطبيق: اضغط زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية»
+      </span>
+      <button type="button" aria-label="إخفاء تنبيه التثبيت" onClick={dismiss}>
+        ✕
+      </button>
+    </div>
+  );
+}
+
 function Home({
   settings,
   updateSettings,
@@ -277,14 +432,18 @@ function Home({
 }) {
   const smooth = settings.clockType === 'analog' || settings.showSeconds;
   const now = useNow(smooth ? 100 : 1000);
+  const [charging, setCharging] = useState(false);
   const hh = String(now.getHours()).padStart(2, '0');
   const mm = String(now.getMinutes()).padStart(2, '0');
   const ss = String(now.getSeconds()).padStart(2, '0');
 
   return (
     <div>
+      {charging && <ChargingMode onExit={() => setCharging(false)} />}
       <h1 className="app-title">ذِكري – ساعتي وذكري</h1>
       <p className="app-subtitle">ساعتك وذكرك في مكان واحد</p>
+
+      <InstallHint />
 
       <div className="card clock-wrap">
         {settings.clockType === 'digital' ? (
@@ -323,6 +482,9 @@ function Home({
           onClick={() => updateSettings({ showSeconds: !settings.showSeconds })}
         >
           الثواني {settings.showSeconds ? 'ظاهرة' : 'مخفية'}
+        </button>
+        <button type="button" className="chip" onClick={() => setCharging(true)}>
+          🔌 وضع الشحن
         </button>
       </div>
 
@@ -1673,13 +1835,7 @@ function SettingsTab({
   };
 
   const testNotification = () => {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    try {
-      new Notification('ذِكري', { body: 'سبحان الله وبحمده' });
-    } catch {
-      // iOS may require a service worker for notifications — the in-app
-      // banner covers reminders while the app is open.
-    }
+    void showSystemNotification('سبحان الله وبحمده');
   };
 
   const permissionLabel =
@@ -1835,6 +1991,10 @@ function SettingsTab({
           في الخلفية خاضع لقيود نظام iOS، لذلك تعمل الإشعارات والتذكير الصوتي أثناء
           فتح التطبيق.
         </p>
+        <p className="note" style={{ marginBottom: 0 }}>
+          وضع الشحن يعرض ساعة كبيرة أثناء الشحن، ومنع إطفاء الشاشة يعمل أثناء فتح
+          التطبيق فقط، ولا يمكن فرض ظهور التطبيق فوق شاشة القفل.
+        </p>
       </div>
     </div>
   );
@@ -1851,8 +2011,31 @@ export default function App() {
     loadJSON('dhikri:sound', DEFAULT_SOUND),
   );
   const [toast, setToast] = useState<string | null>(null);
+  const [updateReady, setUpdateReady] = useState(false);
+  const [systemDark, setSystemDark] = useState<boolean>(
+    () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
+  );
   const soundRef = useRef(sound);
   soundRef.current = sound;
+
+  // 'auto' theme follows the device appearance
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    if (!mq) return;
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  const effectiveTheme: Exclude<ThemeId, 'auto'> =
+    settings.theme === 'auto' ? (systemDark ? 'night' : 'emerald') : settings.theme;
+
+  // new service worker took control — offer tap-to-update (no auto-reload)
+  useEffect(() => {
+    const onUpdate = () => setUpdateReady(true);
+    window.addEventListener('dhikri:sw-update', onUpdate);
+    return () => window.removeEventListener('dhikri:sw-update', onUpdate);
+  }, []);
 
   useEffect(() => saveJSON('dhikri:settings', settings), [settings]);
   useEffect(() => saveJSON('dhikri:sound', sound), [sound]);
@@ -1868,19 +2051,6 @@ export default function App() {
 
   // ---- Reminder scheduler (in-app; iOS limits background execution) ----
   useEffect(() => {
-    const fire = (body: string): boolean => {
-      // returns true if a system notification was shown
-      if (!('Notification' in window) || Notification.permission !== 'granted') {
-        return false;
-      }
-      try {
-        new Notification('ذِكري', { body });
-        return true;
-      } catch {
-        return false; // iOS may require a service worker — toast covers it
-      }
-    };
-
     const check = () => {
       const reminders = loadJSON('dhikri:reminders', DEFAULT_REMINDERS);
       const now = new Date();
@@ -1919,9 +2089,15 @@ export default function App() {
       for (const d of fresh) pruned[d.key] = true;
       saveJSON('dhikri:last-fired', pruned);
 
-      let notified = false;
-      for (const d of fresh) notified = fire(d.body) || notified;
-      if (!notified) setToast(fresh.map((d) => d.body).join(' • '));
+      // system notification via service worker when possible,
+      // otherwise the in-app toast covers it
+      void (async () => {
+        let notified = false;
+        for (const d of fresh) {
+          notified = (await showSystemNotification(d.body)) || notified;
+        }
+        if (!notified) setToast(fresh.map((d) => d.body).join(' • '));
+      })();
       vibrate([120, 60, 120]);
 
       const s = soundRef.current;
@@ -1953,7 +2129,16 @@ export default function App() {
   }, [toast]);
 
   return (
-    <div className="app" data-theme={settings.theme}>
+    <div className="app" data-theme={effectiveTheme}>
+      {updateReady && (
+        <button
+          type="button"
+          className="update-banner"
+          onClick={() => window.location.reload()}
+        >
+          يوجد تحديث جديد — اضغط للتحديث
+        </button>
+      )}
       {toast && (
         <div className="toast" role="alert">
           <span>🔔 {toast}</span>
