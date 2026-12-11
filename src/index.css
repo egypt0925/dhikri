@@ -626,3 +626,103 @@ select option {
   font-size: 3.2rem;
   margin-bottom: 12px;
 }
+
+/* ---------- Sound / player / notifications (Phase 3) ---------- */
+.speak-btn {
+  background: var(--surface-strong);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  font-size: 1.15rem;
+  cursor: pointer;
+  color: var(--text);
+  line-height: 1;
+  flex: none;
+}
+
+.speak-btn.speaking {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.player-card .player-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.play-btn {
+  width: 64px;
+  height: 64px;
+  flex: none;
+  border-radius: 50%;
+  border: none;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.5rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.play-btn:active {
+  transform: scale(0.96);
+}
+
+.player-time {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+}
+
+.player-range {
+  width: 100%;
+  margin-top: 12px;
+  accent-color: var(--accent);
+  height: 32px;
+}
+
+.slider {
+  flex: 1;
+  max-width: 190px;
+  accent-color: var(--accent);
+  height: 32px;
+}
+
+.slider-value {
+  font-weight: 800;
+  min-width: 44px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.toast {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  inset-inline: 14px;
+  z-index: 50;
+  max-width: 532px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 800;
+  font-size: 1.05rem;
+  border-radius: 16px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.toast button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 1.1rem;
+  font-weight: 800;
+  cursor: pointer;
+  padding: 6px;
+  flex: none;
+}

@@ -6,6 +6,13 @@ import {
   type Dhikr,
 } from './lib/adhkar-data';
 import { loadJSON, saveJSON, todayKey, vibrate } from './lib/storage';
+import {
+  getArabicVoices,
+  onVoicesChanged,
+  speak,
+  speechSupported,
+  stopSpeaking,
+} from './lib/speech';
 
 /* ============================== Types & settings ============================== */
 
@@ -39,6 +46,55 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: 'prayer', label: 'مواقيت الصلاة', icon: '🕌' },
   { id: 'settings', label: 'الإعدادات', icon: '⚙️' },
 ];
+
+/* ============================== Sound settings ============================== */
+
+type ReciterId = 'afasy' | 'fares' | 'jebril';
+
+interface SoundSettings {
+  voiceReminders: boolean;
+  voiceURI: string;
+  rate: number; // 0.5–1.5
+  volume: number; // 0–1
+  reciter: ReciterId;
+}
+
+const DEFAULT_SOUND: SoundSettings = {
+  voiceReminders: true,
+  voiceURI: '',
+  rate: 0.9,
+  volume: 1,
+  reciter: 'jebril',
+};
+
+const RECITERS: { id: ReciterId; label: string }[] = [
+  { id: 'afasy', label: 'مشاري راشد العفاسي' },
+  { id: 'fares', label: 'فارس عباد' },
+  { id: 'jebril', label: 'محمد جبريل' },
+];
+
+// Human recordings of the full morning/evening adhkar (verified MP3s).
+const RECORDINGS: Record<'morning' | 'evening', Record<ReciterId, string>> = {
+  morning: {
+    afasy:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a7%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%84%d8%b5%d8%a8%d8%a7%d8%ad-%d9%85%d8%b4%d8%a7%d8%b1%d9%8a-%d8%a7%d9%84%d8%b9%d9%81%d8%a7%d8%b3%d9%8a.mp3',
+    fares:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a7%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%84%d8%b5%d8%a8%d8%a7%d8%ad-%d9%81%d8%a7%d8%b1%d8%b3-%d8%b9%d8%a8%d8%a7%d8%af.mp3',
+    jebril:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a3%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%84%d8%b5%d8%a8%d8%a7%d8%ad-%d9%85%d8%ad%d9%85%d8%af-%d8%ac%d8%a8%d8%b1%d9%8a%d9%84.mp3',
+  },
+  evening: {
+    afasy:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a7%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%85%d8%b3%d8%a7%d8%a1-%d9%85%d8%b4%d8%a7%d8%b1%d9%8a-%d8%a7%d9%84%d8%b9%d9%81%d8%a7%d8%b3%d9%8a.mp3',
+    fares:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a7%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%84%d9%85%d8%b3%d8%a7%d8%a1-%d9%81%d8%a7%d8%b1%d8%b3-%d8%b9%d8%a8%d8%a7%d8%af.mp3',
+    jebril:
+      'https://elmqal.com/wp-content/uploads/2019/10/%d8%a3%d8%b0%d9%83%d8%a7%d8%b1-%d8%a7%d9%85%d8%b3%d8%a7%d8%a1-%d9%85%d8%ad%d9%85%d8%af-%d8%ac%d8%a8%d8%b1%d9%8a%d9%84.mp3',
+  },
+};
+
+const IOS_LIMITS_NOTE =
+  'تنبيه: على iPhone تعمل الإشعارات والتذكير الصوتي أثناء فتح التطبيق. تشغيل الصوت تلقائيًا والتطبيق مغلق أو في الخلفية يخضع لقيود نظام iOS ولا يمكن ضمانه من تطبيق ويب.';
 
 /* ============================== Small shared UI ============================== */
 
@@ -667,14 +723,18 @@ function DhikrCard({
   dhikr,
   doneCount,
   isFavorite,
+  speaking,
   onTap,
   onToggleFavorite,
+  onSpeak,
 }: {
   dhikr: Dhikr;
   doneCount: number;
   isFavorite: boolean;
+  speaking: boolean;
   onTap: () => void;
   onToggleFavorite: () => void;
+  onSpeak: () => void;
 }) {
   const remaining = Math.max(0, dhikr.count - doneCount);
   const finished = remaining === 0;
@@ -682,14 +742,24 @@ function DhikrCard({
     <div className={`dhikr-card${finished ? ' done' : ''}`}>
       <div className="dhikr-head">
         <span className="dhikr-title">{dhikr.title ?? ''}</span>
-        <button
-          type="button"
-          className={`star-btn${isFavorite ? ' fav' : ''}`}
-          aria-label={isFavorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-          onClick={onToggleFavorite}
-        >
-          {isFavorite ? '★' : '☆'}
-        </button>
+        <span className="row" style={{ gap: 2 }}>
+          <button
+            type="button"
+            className={`speak-btn${speaking ? ' speaking' : ''}`}
+            aria-label={speaking ? 'إيقاف القراءة' : 'استماع للذكر بالصوت الآلي'}
+            onClick={onSpeak}
+          >
+            {speaking ? '⏹' : '🔊'}
+          </button>
+          <button
+            type="button"
+            className={`star-btn${isFavorite ? ' fav' : ''}`}
+            aria-label={isFavorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+            onClick={onToggleFavorite}
+          >
+            {isFavorite ? '★' : '☆'}
+          </button>
+        </span>
       </div>
       <p className="dhikr-text">{dhikr.text}</p>
       <button type="button" className="count-btn" onClick={onTap} disabled={finished}>
@@ -706,7 +776,161 @@ function DhikrCard({
   );
 }
 
-function AdhkarTab() {
+function formatTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function RecordingPlayer({
+  category,
+  sound,
+  updateSound,
+  audioRef,
+}: {
+  category: 'morning' | 'evening';
+  sound: SoundSettings;
+  updateSound: (patch: Partial<SoundSettings>) => void;
+  audioRef: React.RefObject<HTMLAudioElement | null>;
+}) {
+  const [playing, setPlaying] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [error, setError] = useState(false);
+  const src = RECORDINGS[category][sound.reciter];
+
+  // Reset when category or reciter changes
+  useEffect(() => {
+    const audio = audioRef.current;
+    setPlaying(false);
+    setCurrent(0);
+    setDuration(0);
+    setError(false);
+    if (audio) {
+      audio.pause();
+      audio.src = src;
+      audio.load();
+    }
+  }, [src, audioRef]);
+
+  const toggle = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing) {
+      audio.pause();
+      setPlaying(false);
+    } else {
+      stopSpeaking();
+      audio
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => setError(true));
+    }
+  };
+
+  return (
+    <div className="card player-card">
+      <div style={{ fontWeight: 800, marginBottom: 8 }}>
+        🎧 الاستماع بصوت بشري — {category === 'morning' ? 'أذكار الصباح' : 'أذكار المساء'}{' '}
+        كاملة
+      </div>
+      <div className="row center" style={{ marginBottom: 10 }}>
+        {RECITERS.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            className={`chip${sound.reciter === r.id ? ' selected' : ''}`}
+            onClick={() => updateSound({ reciter: r.id })}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <div className="player-controls">
+        <button
+          type="button"
+          className="play-btn"
+          aria-label={playing ? 'إيقاف مؤقت' : 'تشغيل'}
+          onClick={toggle}
+        >
+          {playing ? '⏸' : '▶'}
+        </button>
+        <span className="player-time">
+          {formatTime(current)} / {formatTime(duration)}
+        </span>
+      </div>
+      <input
+        type="range"
+        className="player-range"
+        aria-label="تقديم أو تأخير التسجيل"
+        min={0}
+        max={duration || 0}
+        step={1}
+        value={Math.min(current, duration || 0)}
+        onChange={(e) => {
+          const audio = audioRef.current;
+          const t = Number(e.target.value);
+          if (audio) audio.currentTime = t;
+          setCurrent(t);
+        }}
+      />
+      {error && (
+        <p className="note" style={{ marginBottom: 0 }}>
+          تعذّر تشغيل التسجيل — تأكد من اتصالك بالإنترنت وحاول مرة أخرى.
+        </p>
+      )}
+      {/* events wired via effect below */}
+      <AudioEvents
+        audioRef={audioRef}
+        onTime={(t, d) => {
+          setCurrent(t);
+          if (d) setDuration(d);
+        }}
+        onEnded={() => setPlaying(false)}
+        onError={() => setError(true)}
+      />
+    </div>
+  );
+}
+
+function AudioEvents({
+  audioRef,
+  onTime,
+  onEnded,
+  onError,
+}: {
+  audioRef: React.RefObject<HTMLAudioElement | null>;
+  onTime: (current: number, duration: number) => void;
+  onEnded: () => void;
+  onError: () => void;
+}) {
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const time = () => onTime(audio.currentTime, audio.duration || 0);
+    const meta = () => onTime(audio.currentTime, audio.duration || 0);
+    audio.addEventListener('timeupdate', time);
+    audio.addEventListener('loadedmetadata', meta);
+    audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
+    return () => {
+      audio.removeEventListener('timeupdate', time);
+      audio.removeEventListener('loadedmetadata', meta);
+      audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
+    };
+  }, [audioRef, onTime, onEnded, onError]);
+  return null;
+}
+
+function AdhkarTab({
+  sound,
+  updateSound,
+}: {
+  sound: SoundSettings;
+  updateSound: (patch: Partial<SoundSettings>) => void;
+}) {
   const [reminders, setReminders] = useState<Reminders>(() =>
     loadJSON('dhikri:reminders', DEFAULT_REMINDERS),
   );
@@ -717,9 +941,41 @@ function AdhkarTab() {
       : { ...loaded, done: {}, day: todayKey() };
   });
   const [openCategory, setOpenCategory] = useState<string | null>(null);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => saveJSON('dhikri:reminders', reminders), [reminders]);
   useEffect(() => saveJSON('dhikri:adhkar-progress', progress), [progress]);
+
+  // stop TTS + recording when leaving the tab / switching category
+  useEffect(() => {
+    stopSpeaking();
+    setSpeakingId(null);
+    audioRef.current?.pause();
+  }, [openCategory]);
+  useEffect(
+    () => () => {
+      stopSpeaking();
+      audioRef.current?.pause();
+    },
+    [],
+  );
+
+  const speakDhikr = (dhikr: Dhikr) => {
+    if (speakingId === dhikr.id) {
+      stopSpeaking();
+      setSpeakingId(null);
+      return;
+    }
+    audioRef.current?.pause();
+    const ok = speak(dhikr.text, {
+      voiceURI: sound.voiceURI,
+      rate: sound.rate,
+      volume: sound.volume,
+      onEnd: () => setSpeakingId((cur) => (cur === dhikr.id ? null : cur)),
+    });
+    setSpeakingId(ok ? dhikr.id : null);
+  };
 
   const patchReminders = (patch: Partial<Reminders>) =>
     setReminders((prev) => ({ ...prev, ...patch }));
@@ -830,7 +1086,7 @@ function AdhkarTab() {
               </span>
             </div>
             <p className="note" style={{ marginBottom: 0 }}>
-              الإشعارات والصوت سيُفعَّلان في المرحلة الثالثة — إعداداتك محفوظة من الآن.
+              {IOS_LIMITS_NOTE}
             </p>
           </div>
 
@@ -870,6 +1126,21 @@ function AdhkarTab() {
           <h3 className="section-title">
             {CATEGORY_ICONS[openCategory]} {activeTitle}
           </h3>
+          {(openCategory === 'morning' || openCategory === 'evening') && (
+            <RecordingPlayer
+              category={openCategory}
+              sound={sound}
+              updateSound={updateSound}
+              audioRef={audioRef}
+            />
+          )}
+          {(openCategory === 'sleep' || openCategory === 'after-prayer') && (
+            <div className="card">
+              <p className="note" style={{ margin: 0 }}>
+                لا يوجد تسجيل بشري مضاف لهذا القسم بعد — الصوت الآلي متاح بزر 🔊
+              </p>
+            </div>
+          )}
           {items.length === 0 && (
             <div className="card placeholder">
               <p className="note">
@@ -883,12 +1154,17 @@ function AdhkarTab() {
               dhikr={dhikr}
               doneCount={progress.done[dhikr.id] ?? 0}
               isFavorite={progress.favorites.includes(dhikr.id)}
+              speaking={speakingId === dhikr.id}
               onTap={() => tapDhikr(dhikr)}
               onToggleFavorite={() => toggleFavorite(dhikr.id)}
+              onSpeak={() => speakDhikr(dhikr)}
             />
           ))}
         </>
       )}
+
+      {/* single shared audio element for human recordings */}
+      <audio ref={audioRef} playsInline preload="none" />
     </div>
   );
 }
@@ -918,10 +1194,73 @@ function PrayerTab() {
 function SettingsTab({
   settings,
   updateSettings,
+  sound,
+  updateSound,
 }: {
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
+  sound: SoundSettings;
+  updateSound: (patch: Partial<SoundSettings>) => void;
 }) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => getArabicVoices());
+  const [testing, setTesting] = useState(false);
+  const [permission, setPermission] = useState<string>(() =>
+    'Notification' in window ? Notification.permission : 'unsupported',
+  );
+
+  useEffect(() => {
+    const refresh = () => setVoices(getArabicVoices());
+    refresh();
+    return onVoicesChanged(refresh);
+  }, []);
+
+  const testVoice = () => {
+    if (testing) {
+      stopSpeaking();
+      setTesting(false);
+      return;
+    }
+    const ok = speak('سبحان الله وبحمده', {
+      voiceURI: sound.voiceURI,
+      rate: sound.rate,
+      volume: sound.volume,
+      onEnd: () => setTesting(false),
+    });
+    setTesting(ok);
+  };
+
+  const enableNotifications = async () => {
+    if (!('Notification' in window)) {
+      setPermission('unsupported');
+      return;
+    }
+    try {
+      const result = await Notification.requestPermission();
+      setPermission(result);
+    } catch {
+      setPermission(Notification.permission);
+    }
+  };
+
+  const testNotification = () => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+      new Notification('ذِكري', { body: 'سبحان الله وبحمده' });
+    } catch {
+      // iOS may require a service worker for notifications — the in-app
+      // banner covers reminders while the app is open.
+    }
+  };
+
+  const permissionLabel =
+    permission === 'granted'
+      ? 'مفعّلة ✓'
+      : permission === 'denied'
+        ? 'مرفوضة — فعّلها من إعدادات الجهاز'
+        : permission === 'unsupported'
+          ? 'غير مدعومة على هذا المتصفح'
+          : 'غير مفعّلة بعد';
+
   return (
     <div>
       <h2 className="section-title">الإعدادات</h2>
@@ -959,6 +1298,100 @@ function SettingsTab({
       </div>
 
       <div className="card">
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>الصوت</div>
+        <div className="switch-row">
+          <span className="label">التذكير الصوتي</span>
+          <Switch
+            label="التذكير الصوتي"
+            on={sound.voiceReminders}
+            onChange={(v) => updateSound({ voiceReminders: v })}
+          />
+        </div>
+        {!speechSupported() ? (
+          <p className="note">الصوت الآلي غير مدعوم على هذا المتصفح.</p>
+        ) : voices.length === 0 ? (
+          <p className="note">لا يوجد صوت عربي متاح على هذا الجهاز</p>
+        ) : (
+          <div className="switch-row">
+            <span className="label">الصوت العربي</span>
+            <select
+              aria-label="اختيار الصوت العربي"
+              value={sound.voiceURI}
+              onChange={(e) => updateSound({ voiceURI: e.target.value })}
+              style={{ maxWidth: '58%' }}
+            >
+              <option value="">الافتراضي</option>
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <div className="switch-row">
+          <span className="label">سرعة القراءة</span>
+          <span className="row" style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <input
+              type="range"
+              className="slider"
+              aria-label="سرعة القراءة"
+              min={0.5}
+              max={1.5}
+              step={0.1}
+              value={sound.rate}
+              onChange={(e) => updateSound({ rate: Number(e.target.value) })}
+            />
+            <span className="slider-value">{sound.rate.toFixed(1)}</span>
+          </span>
+        </div>
+        <div className="switch-row">
+          <span className="label">مستوى الصوت</span>
+          <span className="row" style={{ flex: 1, justifyContent: 'flex-end' }}>
+            <input
+              type="range"
+              className="slider"
+              aria-label="مستوى الصوت"
+              min={0}
+              max={1}
+              step={0.1}
+              value={sound.volume}
+              onChange={(e) => updateSound({ volume: Number(e.target.value) })}
+            />
+            <span className="slider-value">{Math.round(sound.volume * 100)}%</span>
+          </span>
+        </div>
+        <div className="row center" style={{ marginTop: 12 }}>
+          <button type="button" className="btn primary" onClick={testVoice}>
+            {testing ? '⏹ إيقاف' : '🔊 تجربة الصوت'}
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>الإشعارات</div>
+        <div className="switch-row">
+          <span className="label">حالة الإشعارات</span>
+          <span style={{ fontWeight: 700 }}>{permissionLabel}</span>
+        </div>
+        <div className="row center" style={{ marginTop: 12 }}>
+          {permission !== 'granted' && permission !== 'unsupported' && (
+            <button type="button" className="btn primary" onClick={enableNotifications}>
+              تفعيل الإشعارات
+            </button>
+          )}
+          {permission === 'granted' && (
+            <button type="button" className="btn" onClick={testNotification}>
+              إشعار تجريبي
+            </button>
+          )}
+        </div>
+        <p className="note" style={{ marginBottom: 0 }}>
+          {IOS_LIMITS_NOTE}
+        </p>
+      </div>
+
+      <div className="card">
         <div style={{ fontWeight: 800, marginBottom: 8 }}>حول التطبيق</div>
         <p className="note" style={{ marginTop: 0 }}>
           «ذِكري – ساعتي وذكري» تطبيق عربي يجمع الساعة بالتاريخين الميلادي والهجري،
@@ -969,8 +1402,8 @@ function SettingsTab({
         <p className="note">
           حدود iPhone بصراحة: نسخة الويب (PWA) لا تستطيع إنشاء ويدجت أصلي للشاشة
           الرئيسية (WidgetKit) — ذلك يحتاج نسخة Native مستقبلًا. وتشغيل الصوت تلقائيًا
-          في الخلفية خاضع لقيود نظام iOS، لذلك ستُستخدم الإشعارات حيثما أمكن في
-          المرحلة الثالثة.
+          في الخلفية خاضع لقيود نظام iOS، لذلك تعمل الإشعارات والتذكير الصوتي أثناء
+          فتح التطبيق.
         </p>
       </div>
     </div>
@@ -984,23 +1417,133 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() =>
     loadJSON('dhikri:settings', DEFAULT_SETTINGS),
   );
+  const [sound, setSound] = useState<SoundSettings>(() =>
+    loadJSON('dhikri:sound', DEFAULT_SOUND),
+  );
+  const [toast, setToast] = useState<string | null>(null);
+  const soundRef = useRef(sound);
+  soundRef.current = sound;
 
   useEffect(() => saveJSON('dhikri:settings', settings), [settings]);
+  useEffect(() => saveJSON('dhikri:sound', sound), [sound]);
 
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => setSettings((prev) => ({ ...prev, ...patch })),
     [],
   );
+  const updateSound = useCallback(
+    (patch: Partial<SoundSettings>) => setSound((prev) => ({ ...prev, ...patch })),
+    [],
+  );
+
+  // ---- Reminder scheduler (in-app; iOS limits background execution) ----
+  useEffect(() => {
+    const fire = (body: string): boolean => {
+      // returns true if a system notification was shown
+      if (!('Notification' in window) || Notification.permission !== 'granted') {
+        return false;
+      }
+      try {
+        new Notification('ذِكري', { body });
+        return true;
+      } catch {
+        return false; // iOS may require a service worker — toast covers it
+      }
+    };
+
+    const check = () => {
+      const reminders = loadJSON('dhikri:reminders', DEFAULT_REMINDERS);
+      const now = new Date();
+      const day = todayKey(now);
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      const minute = now.getMinutes();
+
+      const due: { key: string; body: string }[] = [];
+      if (reminders.hourly && minute === 0) {
+        due.push({ key: `hourly:${day}T${hh}`, body: reminders.hourlyDhikr });
+      }
+      if (reminders.salawatHalfHour && (minute === 0 || minute === 30)) {
+        due.push({
+          key: `salawat:${day}T${hh}:${mm}`,
+          body: 'اللهم صلِّ وسلم على نبينا محمد ﷺ',
+        });
+      }
+      if (reminders.morning && `${hh}:${mm}` === reminders.morningTime) {
+        due.push({ key: `morning:${day}`, body: 'وقت أذكار الصباح' });
+      }
+      if (reminders.evening && `${hh}:${mm}` === reminders.eveningTime) {
+        due.push({ key: `evening:${day}`, body: 'وقت أذكار المساء' });
+      }
+      if (due.length === 0) return;
+
+      const lastFired = loadJSON<Record<string, boolean>>('dhikri:last-fired', {});
+      const fresh = due.filter((d) => !lastFired[d.key]);
+      if (fresh.length === 0) return;
+
+      // persist dedupe keys, pruned to today
+      const pruned: Record<string, boolean> = {};
+      for (const k of Object.keys(lastFired)) {
+        if (k.includes(day)) pruned[k] = true;
+      }
+      for (const d of fresh) pruned[d.key] = true;
+      saveJSON('dhikri:last-fired', pruned);
+
+      let notified = false;
+      for (const d of fresh) notified = fire(d.body) || notified;
+      if (!notified) setToast(fresh.map((d) => d.body).join(' • '));
+      vibrate([120, 60, 120]);
+
+      const s = soundRef.current;
+      if (s.voiceReminders) {
+        // speak sequentially when several reminders are due together
+        const speakNext = (i: number) => {
+          if (i >= fresh.length) return;
+          speak(fresh[i].body, {
+            voiceURI: s.voiceURI,
+            rate: s.rate,
+            volume: s.volume,
+            onEnd: () => speakNext(i + 1),
+          });
+        };
+        speakNext(0);
+      }
+    };
+
+    check();
+    const id = setInterval(check, 20_000);
+    return () => clearInterval(id);
+  }, []);
+
+  // toast auto-dismiss
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 10_000);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   return (
     <div className="app" data-theme={settings.theme}>
+      {toast && (
+        <div className="toast" role="alert">
+          <span>🔔 {toast}</span>
+          <button type="button" aria-label="إغلاق التنبيه" onClick={() => setToast(null)}>
+            ✕
+          </button>
+        </div>
+      )}
       <main className="screen">
         {tab === 'home' && <Home settings={settings} updateSettings={updateSettings} />}
-        {tab === 'adhkar' && <AdhkarTab />}
+        {tab === 'adhkar' && <AdhkarTab sound={sound} updateSound={updateSound} />}
         {tab === 'tasbih' && <TasbihTab />}
         {tab === 'prayer' && <PrayerTab />}
         {tab === 'settings' && (
-          <SettingsTab settings={settings} updateSettings={updateSettings} />
+          <SettingsTab
+            settings={settings}
+            updateSettings={updateSettings}
+            sound={sound}
+            updateSound={updateSound}
+          />
         )}
       </main>
 
