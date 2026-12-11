@@ -726,3 +726,73 @@ select option {
   padding: 6px;
   flex: none;
 }
+
+/* ---------- Verse of the day (Phase 4) ---------- */
+.verse-card {
+  text-align: center;
+}
+
+.verse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.verse-text {
+  font-size: 1.45rem;
+  line-height: 2.1;
+  font-weight: 700;
+  color: var(--accent-soft);
+  margin: 0 0 10px;
+}
+
+.verse-meaning {
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.8;
+  margin: 0 0 14px;
+}
+
+/* ---------- Prayer times (Phase 4) ---------- */
+.next-prayer {
+  margin-top: 12px;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.next-prayer .countdown {
+  font-variant-numeric: tabular-nums;
+  display: inline-block;
+}
+
+.prayer-list {
+  padding: 6px 16px;
+}
+
+.prayer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.15rem;
+  font-weight: 700;
+  border-radius: 12px;
+}
+
+.prayer-row:last-child {
+  border-bottom: none;
+}
+
+.prayer-row .prayer-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.prayer-row.next {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-soft);
+  border-bottom-color: transparent;
+}

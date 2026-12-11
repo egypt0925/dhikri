@@ -6,6 +6,7 @@ import {
   type Dhikr,
 } from './lib/adhkar-data';
 import { loadJSON, saveJSON, todayKey, vibrate } from './lib/storage';
+import { Coordinates, CalculationMethod, Madhab, PrayerTimes } from 'adhan';
 import {
   getArabicVoices,
   onVoicesChanged,
@@ -13,6 +14,7 @@ import {
   speechSupported,
   stopSpeaking,
 } from './lib/speech';
+import { verseAudioUrl, verseOfDay } from './lib/verses';
 
 /* ============================== Types & settings ============================== */
 
@@ -267,9 +269,11 @@ function AnalogClock({ now, showSeconds }: { now: Date; showSeconds: boolean }) 
 function Home({
   settings,
   updateSettings,
+  sound,
 }: {
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
+  sound: SoundSettings;
 }) {
   const smooth = settings.clockType === 'analog' || settings.showSeconds;
   const now = useNow(smooth ? 100 : 1000);
@@ -328,6 +332,154 @@ function Home({
         </div>
         <ThemePicker theme={settings.theme} onChange={(theme) => updateSettings({ theme })} />
       </div>
+
+      <VerseOfDay sound={sound} />
+    </div>
+  );
+}
+
+/* ============================== Verse of the day ============================== */
+
+function VerseOfDay({ sound }: { sound: SoundSettings }) {
+  const verse = verseOfDay();
+  const [playing, setPlaying] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [audioError, setAudioError] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const queueRef = useRef<string[]>([]);
+
+  const shareText = `${verse.text}\nسورة ${verse.surahName} — الآية ${verse.ayahLabel}`;
+
+  const stopAudio = useCallback(() => {
+    queueRef.current = [];
+    audioRef.current?.pause();
+    setPlaying(false);
+  }, []);
+
+  useEffect(
+    () => () => {
+      stopAudio();
+      stopSpeaking();
+    },
+    [stopAudio],
+  );
+
+  const playNext = useCallback(() => {
+    const audio = audioRef.current;
+    const next = queueRef.current.shift();
+    if (!audio || !next) {
+      setPlaying(false);
+      return;
+    }
+    audio.src = verseAudioUrl(next);
+    audio.play().catch(() => {
+      setPlaying(false);
+      setAudioError(true);
+    });
+  }, []);
+
+  const toggleListen = () => {
+    if (playing) {
+      stopAudio();
+      return;
+    }
+    stopSpeaking();
+    setSpeaking(false);
+    setAudioError(false);
+    queueRef.current = [...verse.audio];
+    setPlaying(true);
+    playNext();
+  };
+
+  const toggleSpeak = () => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+      return;
+    }
+    stopAudio();
+    const ok = speak(verse.text, {
+      voiceURI: sound.voiceURI,
+      rate: sound.rate,
+      volume: sound.volume,
+      onEnd: () => setSpeaking(false),
+    });
+    setSpeaking(ok);
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+    } catch {
+      // fallback for older browsers / non-secure contexts
+      const ta = document.createElement('textarea');
+      ta.value = shareText;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const share = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'آية اليوم', text: shareText });
+        return;
+      } catch {
+        // user cancelled or share failed — fall through to copy
+      }
+    }
+    await copy();
+  };
+
+  return (
+    <div className="card verse-card">
+      <div className="verse-head">
+        <span style={{ fontWeight: 800 }}>📖 آية اليوم</span>
+        <span className="note">
+          سورة {verse.surahName} — الآية {verse.ayahLabel}
+        </span>
+      </div>
+      <p className="verse-text">{verse.text}</p>
+      <p className="verse-meaning">المعنى باختصار: {verse.meaning}</p>
+      <div className="row center">
+        <button type="button" className="chip" onClick={toggleListen}>
+          {playing ? '⏹ إيقاف التلاوة' : '🎧 استماع'}
+        </button>
+        <button type="button" className="chip" onClick={toggleSpeak}>
+          {speaking ? '⏹ إيقاف' : '🔊 قراءة آلية'}
+        </button>
+        <button type="button" className="chip" onClick={copy}>
+          {copied ? 'تم النسخ ✓' : 'نسخ'}
+        </button>
+        <button type="button" className="chip" onClick={share}>
+          مشاركة
+        </button>
+      </div>
+      {verse.partial && (
+        <p className="note" style={{ textAlign: 'center', marginBottom: 0 }}>
+          التلاوة للآية كاملة
+        </p>
+      )}
+      {audioError && (
+        <p className="note" style={{ textAlign: 'center', marginBottom: 0 }}>
+          تعذّر تشغيل التلاوة — تأكد من اتصالك بالإنترنت وحاول مرة أخرى.
+        </p>
+      )}
+      <audio
+        ref={audioRef}
+        playsInline
+        preload="none"
+        onEnded={playNext}
+        onError={() => {
+          setPlaying(false);
+          setAudioError(true);
+        }}
+      />
     </div>
   );
 }
@@ -1169,20 +1321,298 @@ function AdhkarTab({
   );
 }
 
-/* ============================== Prayer placeholder ============================== */
+/* ============================== Prayer times ============================== */
+
+type MethodId =
+  | 'NorthAmerica'
+  | 'MuslimWorldLeague'
+  | 'Egyptian'
+  | 'UmmAlQura'
+  | 'Karachi'
+  | 'Dubai'
+  | 'Kuwait'
+  | 'Qatar'
+  | 'Turkey';
+
+interface PrayerSettings {
+  lat: number;
+  lng: number;
+  label: string;
+  method: MethodId;
+  madhab: 'Shafi' | 'Hanafi';
+}
+
+const DEFAULT_PRAYER: PrayerSettings = {
+  lat: 40.3366,
+  lng: -76.4249,
+  label: 'لبنان، بنسلفانيا (افتراضي)',
+  method: 'NorthAmerica',
+  madhab: 'Shafi',
+};
+
+const CITY_PRESETS: { name: string; lat: number; lng: number }[] = [
+  { name: 'لبنان، بنسلفانيا', lat: 40.3366, lng: -76.4249 },
+  { name: 'نيويورك', lat: 40.7128, lng: -74.006 },
+  { name: 'القاهرة', lat: 30.0444, lng: 31.2357 },
+  { name: 'الإسكندرية', lat: 31.2001, lng: 29.9187 },
+  { name: 'مكة المكرمة', lat: 21.4225, lng: 39.8262 },
+  { name: 'المدينة المنورة', lat: 24.4672, lng: 39.6111 },
+  { name: 'الرياض', lat: 24.7136, lng: 46.6753 },
+  { name: 'دبي', lat: 25.2048, lng: 55.2708 },
+  { name: 'لندن', lat: 51.5074, lng: -0.1278 },
+  { name: 'تورونتو', lat: 43.6532, lng: -79.3832 },
+];
+
+const METHODS: { id: MethodId; label: string }[] = [
+  { id: 'NorthAmerica', label: 'أمريكا الشمالية ISNA' },
+  { id: 'MuslimWorldLeague', label: 'رابطة العالم الإسلامي' },
+  { id: 'Egyptian', label: 'الهيئة المصرية العامة للمساحة' },
+  { id: 'UmmAlQura', label: 'أم القرى' },
+  { id: 'Karachi', label: 'كراتشي' },
+  { id: 'Dubai', label: 'دبي' },
+  { id: 'Kuwait', label: 'الكويت' },
+  { id: 'Qatar', label: 'قطر' },
+  { id: 'Turkey', label: 'تركيا' },
+];
+
+const PRAYER_NAMES = ['الفجر', 'الشروق', 'الظهر', 'العصر', 'المغرب', 'العشاء'] as const;
+
+function computePrayerTimes(p: PrayerSettings, date: Date): Date[] {
+  const params = CalculationMethod[p.method]();
+  params.madhab = p.madhab === 'Hanafi' ? Madhab.Hanafi : Madhab.Shafi;
+  const times = new PrayerTimes(new Coordinates(p.lat, p.lng), date, params);
+  return [times.fajr, times.sunrise, times.dhuhr, times.asr, times.maghrib, times.isha];
+}
+
+function formatPrayerTime(d: Date): string {
+  let h = d.getHours();
+  const suffix = h < 12 ? 'ص' : 'م';
+  h = h % 12;
+  if (h === 0) h = 12;
+  return `${h}:${String(d.getMinutes()).padStart(2, '0')} ${suffix}`;
+}
 
 function PrayerTab() {
+  const [prayer, setPrayer] = useState<PrayerSettings>(() =>
+    loadJSON('dhikri:prayer', DEFAULT_PRAYER),
+  );
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [manualLat, setManualLat] = useState(String(prayer.lat));
+  const [manualLng, setManualLng] = useState(String(prayer.lng));
+  const now = useNow(1000);
+
+  useEffect(() => saveJSON('dhikri:prayer', prayer), [prayer]);
+
+  const patch = (p: Partial<PrayerSettings>) =>
+    setPrayer((prev) => ({ ...prev, ...p }));
+
+  const useMyLocation = () => {
+    if (!('geolocation' in navigator)) {
+      setLocationError('تحديد الموقع غير مدعوم على هذا المتصفح — اختر مدينتك يدويًا.');
+      return;
+    }
+    setLocating(true);
+    setLocationError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        const lat = Number(pos.coords.latitude.toFixed(4));
+        const lng = Number(pos.coords.longitude.toFixed(4));
+        setManualLat(String(lat));
+        setManualLng(String(lng));
+        patch({ lat, lng, label: 'موقعي الحالي' });
+      },
+      () => {
+        setLocating(false);
+        setLocationError(
+          'لم نتمكن من الحصول على موقعك — ربما رفضت الإذن. يمكنك اختيار مدينتك يدويًا من القائمة أو إدخال الإحداثيات.',
+        );
+      },
+      { timeout: 15000 },
+    );
+  };
+
+  const saveManual = () => {
+    const lat = Number(manualLat);
+    const lng = Number(manualLng);
+    if (
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      lat < -90 ||
+      lat > 90 ||
+      lng < -180 ||
+      lng > 180
+    ) {
+      setLocationError('إحداثيات غير صحيحة — خط العرض بين -90 و90 وخط الطول بين -180 و180.');
+      return;
+    }
+    setLocationError(null);
+    patch({ lat, lng, label: 'موقع يدوي' });
+  };
+
+  const todayTimes = useMemo(
+    () => computePrayerTimes(prayer, now),
+    // recompute when settings or calendar day change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [prayer, now.getDate(), now.getMonth(), now.getFullYear()],
+  );
+
+  // next prayer (after Isha -> tomorrow's Fajr)
+  let nextIndex = todayTimes.findIndex((t) => t.getTime() > now.getTime());
+  let nextTime: Date;
+  let nextName: string;
+  if (nextIndex === -1) {
+    const tomorrow = new Date(now);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    nextTime = computePrayerTimes(prayer, tomorrow)[0];
+    nextName = 'الفجر';
+    nextIndex = 0;
+  } else {
+    nextTime = todayTimes[nextIndex];
+    nextName = PRAYER_NAMES[nextIndex];
+  }
+  const countdown = formatHMS(nextTime.getTime() - now.getTime());
+
   return (
     <div>
       <h2 className="section-title">مواقيت الصلاة</h2>
-      <div className="card placeholder">
-        <div className="big-icon">🕌</div>
-        <p style={{ fontWeight: 800, fontSize: '1.15rem' }}>
-          مواقيت الصلاة — تُبنى في المرحلة الرابعة
-        </p>
-        <p className="note">
-          ستُحسب المواقيت على جهازك حسب موقعك وطريقة الحساب التي تختارها، دون إرسال موقعك
-          لأي جهة خارجية.
+
+      <div className="card" style={{ textAlign: 'center' }}>
+        <div className="weekday" style={{ marginTop: 0 }}>
+          {WEEKDAYS[now.getDay()]}
+        </div>
+        <div className="date-line">
+          {now.getDate()} {MONTHS[now.getMonth()]} {now.getFullYear()} م
+        </div>
+        <div className="date-line hijri">{hijriDate(now)}</div>
+        <div className="note" style={{ marginTop: 6 }}>
+          📍 {prayer.label}
+        </div>
+        <div className="next-prayer">
+          الصلاة القادمة: {nextName} — بعد{' '}
+          <span className="countdown" dir="ltr">
+            {countdown}
+          </span>
+        </div>
+      </div>
+
+      <div className="card prayer-list">
+        {PRAYER_NAMES.map((name, i) => (
+          <div
+            key={name}
+            className={`prayer-row${i === nextIndex ? ' next' : ''}`}
+          >
+            <span>{name}</span>
+            <span className="prayer-time">{formatPrayerTime(todayTimes[i])}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>الموقع وطريقة الحساب</div>
+        <div className="row center" style={{ margin: '10px 0' }}>
+          <button
+            type="button"
+            className="btn primary"
+            onClick={useMyLocation}
+            disabled={locating}
+          >
+            {locating ? 'جارٍ تحديد الموقع…' : '📍 استخدام موقعي الحالي'}
+          </button>
+        </div>
+        {locationError && (
+          <p className="note" role="alert">
+            {locationError}
+          </p>
+        )}
+        <div className="switch-row">
+          <span className="label">المدينة</span>
+          <select
+            aria-label="اختيار المدينة"
+            value={CITY_PRESETS.find((c) => c.name === prayer.label)?.name ?? ''}
+            onChange={(e) => {
+              const city = CITY_PRESETS.find((c) => c.name === e.target.value);
+              if (!city) return;
+              setManualLat(String(city.lat));
+              setManualLng(String(city.lng));
+              setLocationError(null);
+              patch({ lat: city.lat, lng: city.lng, label: city.name });
+            }}
+          >
+            <option value="" disabled>
+              اختر مدينة
+            </option>
+            {CITY_PRESETS.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="switch-row">
+          <span className="label">طريقة الحساب</span>
+          <select
+            aria-label="طريقة الحساب"
+            value={prayer.method}
+            onChange={(e) => patch({ method: e.target.value as MethodId })}
+            style={{ maxWidth: '58%' }}
+          >
+            {METHODS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="switch-row">
+          <span className="label">مذهب حساب العصر</span>
+          <span className="row">
+            <button
+              type="button"
+              className={`chip${prayer.madhab === 'Shafi' ? ' selected' : ''}`}
+              onClick={() => patch({ madhab: 'Shafi' })}
+            >
+              شافعي/مالكي/حنبلي
+            </button>
+            <button
+              type="button"
+              className={`chip${prayer.madhab === 'Hanafi' ? ' selected' : ''}`}
+              onClick={() => patch({ madhab: 'Hanafi' })}
+            >
+              حنفي
+            </button>
+          </span>
+        </div>
+        <div className="switch-row">
+          <span className="label">إحداثيات يدوية</span>
+          <span className="row">
+            <input
+              type="number"
+              step="any"
+              aria-label="خط العرض"
+              value={manualLat}
+              onChange={(e) => setManualLat(e.target.value)}
+              style={{ width: 96 }}
+              dir="ltr"
+            />
+            <input
+              type="number"
+              step="any"
+              aria-label="خط الطول"
+              value={manualLng}
+              onChange={(e) => setManualLng(e.target.value)}
+              style={{ width: 96 }}
+              dir="ltr"
+            />
+            <button type="button" className="chip" onClick={saveManual}>
+              حفظ
+            </button>
+          </span>
+        </div>
+        <p className="note" style={{ marginBottom: 0 }}>
+          المواقيت محسوبة فلكيًا وقد تختلف دقائق عن الجهة المحلية حسب طريقة الحساب.
+          موقعك لا يغادر جهازك أبدًا — الحساب يتم محليًا بالكامل.
         </p>
       </div>
     </div>
@@ -1533,7 +1963,9 @@ export default function App() {
         </div>
       )}
       <main className="screen">
-        {tab === 'home' && <Home settings={settings} updateSettings={updateSettings} />}
+        {tab === 'home' && (
+          <Home settings={settings} updateSettings={updateSettings} sound={sound} />
+        )}
         {tab === 'adhkar' && <AdhkarTab sound={sound} updateSound={updateSound} />}
         {tab === 'tasbih' && <TasbihTab />}
         {tab === 'prayer' && <PrayerTab />}
