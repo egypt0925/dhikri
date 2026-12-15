@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>حاسبة المونجارو — موعد جرعتك الأسبوعية</title>
+<meta name="description" content="حاسبة بسيطة لمتابعة جرعة المونجارو الأسبوعية: موعد الجرعة الجاية، الأيام اللي فاتت، وإرشادات الجرعة المنسية.">
+<meta property="og:title" content="حاسبة المونجارو">
+<meta property="og:description" content="اعرف موعد جرعتك الجاية واتابع جرعاتك ووزنك أسبوع بأسبوع.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://egypt0925.github.io/dhikri/mounjaro/">
+<meta name="theme-color" content="#06231c">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Cairo','Tajawal',system-ui,sans-serif;background:linear-gradient(180deg,#04150f,#06231c 40%,#04150f);color:#f3ead2;min-height:100vh;padding:20px 16px 40px}
+.wrap{max-width:560px;margin:0 auto}
+h1{font-size:30px;font-weight:800;color:#ffd166;text-align:center;margin:10px 0 4px}
+.sub{text-align:center;color:#b9cdbf;font-size:15px;margin-bottom:18px}
+.card{background:rgba(255,255,255,.05);border:1px solid rgba(255,209,102,.35);border-radius:18px;padding:18px;margin-bottom:16px}
+.card h2{font-size:19px;color:#ffd166;margin-bottom:12px}
+label{display:block;font-size:15px;color:#d8e4da;margin:10px 0 6px}
+input,select{width:100%;padding:13px;font-size:17px;border-radius:12px;border:1px solid rgba(255,209,102,.4);background:#0a2e24;color:#fff;font-family:inherit}
+button{width:100%;padding:14px;font-size:17px;font-weight:700;border:0;border-radius:12px;background:#ffd166;color:#06231c;font-family:inherit;margin-top:14px;cursor:pointer}
+button.ghost{background:transparent;border:1px solid rgba(255,209,102,.5);color:#ffd166}
+.status{text-align:center;font-size:19px;font-weight:700;padding:12px;border-radius:12px;margin:12px 0}
+.ok{background:rgba(46,160,90,.25);color:#9fe8bb}
+.due{background:rgba(255,209,102,.25);color:#ffd166}
+.late{background:rgba(220,80,60,.28);color:#ffb3a3}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center}
+.grid .n{font-size:26px;font-weight:800;color:#fff}
+.grid .t{font-size:13px;color:#b9cdbf}
+ul{list-style:none}
+li{display:flex;justify-content:space-between;align-items:center;padding:10px 4px;border-bottom:1px solid rgba(255,255,255,.08);font-size:16px}
+li button{width:auto;padding:4px 12px;margin:0;font-size:14px;background:rgba(220,80,60,.3);color:#ffb3a3}
+.note{font-size:15px;line-height:1.9;color:#d8e4da}
+.warn{background:rgba(255,209,102,.14);border:1px solid #ffd166;border-radius:14px;padding:14px;text-align:center;font-weight:700;font-size:16px;margin-bottom:16px}
+.foot{text-align:center;color:#8fae9c;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>💉 حاسبة المونجارو</h1>
+<p class="sub">موعد جرعتك الأسبوعية، من غير ما تنسى</p>
+<div class="warn">⚠️ معلومات عامة مش نصيحة طبية، ارجع لدكتورك</div>
+
+<div class="card">
+<h2>جرعتك</h2>
+<label>تاريخ آخر حقنة</label>
+<input type="date" id="lastDate">
+<label>الجرعة (مجم)</label>
+<select id="dose">
+<option>2.5</option><option>5</option><option>7.5</option><option>10</option><option>12.5</option><option selected>15</option>
+</select>
+<label>يوم الحقنة كل أسبوع</label>
+<select id="weekday">
+<option value="0">الأحد</option><option value="1">الاتنين</option><option value="2">التلات</option>
+<option value="3">الأربع</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6">السبت</option>
+</select>
+<button id="saveBtn">احفظ واحسب</button>
+</div>
+
+<div class="card" id="resultCard" style="display:none">
+<h2>النتيجة</h2>
+<div class="status" id="statusBox"></div>
+<div class="grid">
+<div><div class="n" id="daysSince">-</div><div class="t">يوم من آخر جرعة</div></div>
+<div><div class="n" id="countdown">-</div><div class="t">للجرعة الجاية</div></div>
+</div>
+<p class="note" style="text-align:center;margin-top:12px">الجرعة الجاية: <b id="nextDate" style="color:#ffd166"></b></p>
+<button id="tookBtn">أخدت جرعة النهاردة ✓</button>
+</div>
+
+<div class="card">
+<h2>لو نسيت جرعة</h2>
+<p class="note">• لو فات على ميعادها <b>4 أيام أو أقل</b>: خدها أول ما تفتكر، وبعدين كمّل في يومك الأسبوعي المعتاد.<br>
+• لو فات <b>أكتر من 4 أيام</b>: سيب الجرعة المنسية وخد اللي بعدها في يومك المعتاد، ما تاخدش جرعتين قريبين من بعض.<br>
+• لازم يعدي <b>72 ساعة على الأقل</b> بين أي جرعتين.<br>
+<span style="color:#8fae9c;font-size:13px">حسب نشرة الدواء — معلومات عامة، ودكتورك هو المرجع.</span></p>
+</div>
+
+<div class="card">
+<h2>سجل الجرعات <span id="weeksInfo" style="font-size:14px;color:#b9cdbf"></span></h2>
+<ul id="doseLog"></ul>
+<p class="note" id="doseEmpty">لسه مفيش جرعات مسجلة.</p>
+</div>
+
+<div class="card">
+<h2>سجل الوزن (اختياري)</h2>
+<label>الوزن بالكيلو</label>
+<input type="number" id="weightInput" step="0.1" min="30" max="400" placeholder="مثال: 95.5">
+<button id="weightBtn" class="ghost">سجّل وزن النهاردة</button>
+<p class="note" id="weightChange" style="text-align:center;margin-top:10px"></p>
+<ul id="weightLog"></ul>
+</div>
+
+<p class="foot">بياناتك محفوظة على موبايلك بس، ما بتتبعتش لأي حد.</p>
+</div>
+
+<script>
+var $=function(id){return document.getElementById(id)};
+var DAYS=['الأحد','الاتنين','التلات','الأربع','الخميس','الجمعة','السبت'];
+var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function load(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}
+function today(){var d=new Date();d.setHours(0,0,0,0);return d}
+function parseDate(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function fmt(d){return DAYS[d.getDay()]+' '+d.getDate()+' '+MONTHS[d.getMonth()]+' '+d.getFullYear()}
+var settings=load('mounjaro-settings',null);
+var doses=load('mounjaro-doses',[]);
+var weights=load('mounjaro-weights',[]);
+function calc(){
+  if(!settings||!settings.lastDate){$('resultCard').style.display='none';return}
+  var last=parseDate(settings.lastDate), t=today();
+  var since=Math.round((t-last)/86400000);
+  var next=new Date(last); next.setDate(next.getDate()+7);
+  var diff=(settings.weekday-next.getDay()+7)%7;
+  if(diff>3) diff-=7;
+  next.setDate(next.getDate()+diff);
+  if(next<=last) next.setDate(next.getDate()+7);
+  var toNext=Math.round((next-t)/86400000);
+  $('resultCard').style.display='block';
+  $('daysSince').textContent=since;
+  $('nextDate').textContent=fmt(next);
+  var box=$('statusBox');
+  if(toNext>0){box.className='status ok';box.textContent='تمام، جرعتك الجاية بعد '+toNext+(toNext===1?' يوم':' أيام');$('countdown').textContent=toNext+' يوم'}
+  else if(toNext===0){box.className='status due';box.textContent='النهاردة يوم جرعتك 💉';$('countdown').textContent='النهاردة'}
+  else{var late=-toNext;box.className='status late';
+    box.textContent=late<=4?('متأخر '+late+(late===1?' يوم':' أيام')+' — خدها النهاردة وكمّل في يومك المعتاد'):('متأخر '+late+' أيام — سيب دي وخد الجرعة في يومك المعتاد الجاي');
+    $('countdown').textContent='متأخر '+late}
+}
+function renderDoses(){
+  var ul=$('doseLog');ul.innerHTML='';
+  doses.slice().sort(function(a,b){return b.date<a.date?-1:1}).forEach(function(d){
+    var li=document.createElement('li');
+    li.innerHTML='<span>'+fmt(parseDate(d.date))+' — '+d.dose+' مجم</span>';
+    var b=document.createElement('button');b.textContent='حذف';
+    b.onclick=function(){doses=doses.filter(function(x){return x!==d});store('mounjaro-doses',doses);renderDoses()};
+    li.appendChild(b);ul.appendChild(li);
+  });
+  $('doseEmpty').style.display=doses.length?'none':'block';
+  $('weeksInfo').textContent=doses.length?('— '+doses.length+' جرعة مسجلة'):'';
+}
+function renderWeights(){
+  var ul=$('weightLog');ul.innerHTML='';
+  weights.slice().sort(function(a,b){return b.date<a.date?-1:1}).forEach(function(w){
+    var li=document.createElement('li');
+    li.innerHTML='<span>'+fmt(parseDate(w.date))+' — '+w.kg+' كجم</span>';
+    var b=document.createElement('button');b.textContent='حذف';
+    b.onclick=function(){weights=weights.filter(function(x){return x!==w});store('mounjaro-weights',weights);renderWeights()};
+    li.appendChild(b);ul.appendChild(li);
+  });
+  if(weights.length>=2){
+    var s=weights.slice().sort(function(a,b){return a.date<b.date?-1:1});
+    var ch=(s[s.length-1].kg-s[0].kg).toFixed(1);
+    $('weightChange').textContent='التغيير من أول تسجيل: '+(ch>0?'+':'')+ch+' كجم';
+  }else $('weightChange').textContent='';
+}
+$('saveBtn').onclick=function(){
+  if(!$('lastDate').value){alert('اختار تاريخ آخر حقنة الأول');return}
+  settings={lastDate:$('lastDate').value,dose:$('dose').value,weekday:+$('weekday').value};
+  store('mounjaro-settings',settings);
+  if(!doses.some(function(d){return d.date===settings.lastDate})){
+    doses.push({date:settings.lastDate,dose:settings.dose});store('mounjaro-doses',doses);renderDoses();
+  }
+  calc();
+};
+$('tookBtn').onclick=function(){
+  var t=iso(today());
+  settings.lastDate=t;store('mounjaro-settings',settings);$('lastDate').value=t;
+  if(!doses.some(function(d){return d.date===t})){doses.push({date:t,dose:settings.dose});store('mounjaro-doses',doses);renderDoses()}
+  calc();
+};
+$('weightBtn').onclick=function(){
+  var v=parseFloat($('weightInput').value);
+  if(!v||v<30||v>400){alert('اكتب وزن صحيح بالكيلو');return}
+  var t=iso(today());
+  weights=weights.filter(function(w){return w.date!==t});
+  weights.push({date:t,kg:v});store('mounjaro-weights',weights);$('weightInput').value='';renderWeights();
+};
+if(settings){$('lastDate').value=settings.lastDate;$('dose').value=settings.dose;$('weekday').value=settings.weekday}
+else{$('lastDate').value=iso(today());$('weekday').value=today().getDay()}
+calc();renderDoses();renderWeights();
+</script>
+</body>
+</html>
