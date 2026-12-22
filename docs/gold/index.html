@@ -43,11 +43,11 @@ footer{text-align:center;color:#8b96b8;font-size:12px;margin-top:26px;line-heigh
 <div class="date" id="dateLine"></div>
 <h2>أسعار الذهب في مصر</h2>
 <div class="grid">
-  <div class="card big"><div class="label">عيار 21</div><div class="val">5,675</div><div class="unit">جنيه للجرام</div></div>
-  <div class="card"><div class="label">عيار 24</div><div class="val">6,486</div><div class="unit">جنيه للجرام</div></div>
-  <div class="card"><div class="label">عيار 18</div><div class="val">4,864</div><div class="unit">جنيه للجرام</div></div>
-  <div class="card"><div class="label">الجنيه الذهب</div><div class="val">45,400</div><div class="unit">جنيه</div></div>
-  <div class="card"><div class="label">الدولار في البنك المركزي</div><div class="val">53.87 / 54.00</div><div class="unit">شراء / بيع</div></div>
+  <div class="card big"><div class="label">عيار 21</div><div class="val">5,640</div><div class="unit">جنيه للجرام</div></div>
+  <div class="card"><div class="label">عيار 24</div><div class="val">6,446</div><div class="unit">جنيه للجرام</div></div>
+  <div class="card"><div class="label">عيار 18</div><div class="val">4,834</div><div class="unit">جنيه للجرام</div></div>
+  <div class="card"><div class="label">الجنيه الذهب</div><div class="val">45,120</div><div class="unit">جنيه</div></div>
+  <div class="card"><div class="label">الدولار في البنك المركزي</div><div class="val">53.75 / 53.89</div><div class="unit">شراء / بيع</div></div>
 </div>
 <p class="note">أسعار مصر دي آخر أسعار معروفة بتاريخ الثلاثاء 22 ديسمبر 2026، وبتتحدث كل يوم على صفحة الفيسبوك. تقدر تعدّل سعر الجرام في الحاسبة تحت بسعر النهاردة.</p>
 <h2><span class="live-dot"></span>العالمي لحظة بلحظة</h2>
@@ -60,17 +60,17 @@ footer{text-align:center;color:#8b96b8;font-size:12px;margin-top:26px;line-heigh
 <div class="box">
   <label>العيار</label>
   <select id="karat">
-    <option value="5675" selected>عيار 21</option>
-    <option value="6486">عيار 24</option>
-    <option value="4864">عيار 18</option>
+    <option value="5640" selected>عيار 21</option>
+    <option value="6446">عيار 24</option>
+    <option value="4834">عيار 18</option>
   </select>
   <label>سعر الجرام (جنيه) — عدّله بسعر النهاردة</label>
-  <input id="gramPrice" type="number" inputmode="decimal" value="5675">
+  <input id="gramPrice" type="number" inputmode="decimal" value="5640">
   <label>عدد الجرامات</label>
   <input id="grams" type="number" inputmode="decimal" value="1" min="0">
   <label>المصنعية للجرام (اختياري، جنيه)</label>
   <input id="making" type="number" inputmode="decimal" value="0" min="0">
-  <div class="result" id="calcResult">5,675</div>
+  <div class="result" id="calcResult">5,640</div>
   <div class="result-sub">الإجمالي بالجنيه (ذهب + مصنعية)</div>
 </div>
 <button id="shareBtn">📤 مشاركة ملخص الأسعار</button>
@@ -100,7 +100,7 @@ karat.addEventListener('change',()=>{gramPrice.value=karat.value;calc();});
 calc();
 function summary(){
   let s='أسعار الذهب والدولار — '+greg+(hijri?' ('+hijri+')':'')+'\n';
-  s+='عيار 21: 5,675 جنيه\nعيار 24: 6,486 جنيه\nعيار 18: 4,864 جنيه\nالجنيه الذهب: 45,400 جنيه\n';
+  s+='عيار 21: 5,640 جنيه\nعيار 24: 6,446 جنيه\nعيار 18: 4,834 جنيه\nالجنيه الذهب: 45,120 جنيه\n';
   if(liveOunce)s+='الأونصة عالميًا: '+fmt(liveOunce)+' دولار\n';
   if(liveUsd)s+='الدولار: '+liveUsd.toFixed(2)+' جنيه\n';
   s+='(أسعار مصر بتاريخ 22 ديسمبر 2026)';
