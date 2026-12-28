@@ -49,7 +49,7 @@ footer{text-align:center;color:#8b96b8;font-size:12px;margin-top:26px;line-heigh
   <div class="card"><div class="label">الجنيه الذهب</div><div class="val">45,000</div><div class="unit">جنيه</div></div>
   <div class="card"><div class="label">الدولار في البنك المركزي</div><div class="val">53.82 / 53.96</div><div class="unit">شراء / بيع</div></div>
 </div>
-<p class="note">أسعار مصر دي آخر أسعار معروفة بتاريخ الأحد 27 ديسمبر 2026، وبتتحدث كل يوم على صفحة الفيسبوك. تقدر تعدّل سعر الجرام في الحاسبة تحت بسعر النهاردة.</p>
+<p class="note">أسعار مصر دي آخر أسعار معروفة بتاريخ الاتنين 28 ديسمبر 2026، وبتتحدث كل يوم على صفحة الفيسبوك. تقدر تعدّل سعر الجرام في الحاسبة تحت بسعر النهاردة.</p>
 <h2><span class="live-dot"></span>العالمي لحظة بلحظة</h2>
 <div class="grid">
   <div class="card"><div class="label">أونصة الذهب عالميًا</div><div class="val" id="ounce">…</div><div class="unit">دولار</div></div>
@@ -60,12 +60,12 @@ footer{text-align:center;color:#8b96b8;font-size:12px;margin-top:26px;line-heigh
 <div class="box">
   <label>العيار</label>
   <select id="karat">
-    <option value="5630" selected>عيار 21</option>
-    <option value="6434">عيار 24</option>
-    <option value="4826">عيار 18</option>
+    <option value="5625" selected>عيار 21</option>
+    <option value="6428">عيار 24</option>
+    <option value="4821">عيار 18</option>
   </select>
   <label>سعر الجرام (جنيه) — عدّله بسعر النهاردة</label>
-  <input id="gramPrice" type="number" inputmode="decimal" value="5630">
+  <input id="gramPrice" type="number" inputmode="decimal" value="5625">
   <label>عدد الجرامات</label>
   <input id="grams" type="number" inputmode="decimal" value="1" min="0">
   <label>المصنعية للجرام (اختياري، جنيه)</label>
@@ -103,7 +103,7 @@ function summary(){
   s+='عيار 21: 5,625 جنيه\nعيار 24: 6,428 جنيه\nعيار 18: 4,821 جنيه\nالجنيه الذهب: 45,000 جنيه\n';
   if(liveOunce)s+='الأونصة عالميًا: '+fmt(liveOunce)+' دولار\n';
   if(liveUsd)s+='الدولار: '+liveUsd.toFixed(2)+' جنيه\n';
-  s+='(أسعار مصر بتاريخ 27 ديسمبر 2026)';
+  s+='(أسعار مصر بتاريخ 28 ديسمبر 2026)';
   return s;
 }
 document.getElementById('shareBtn').addEventListener('click',async()=>{
