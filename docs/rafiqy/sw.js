@@ -1,6 +1,6 @@
 // رفيقي — شبكة أولًا حتى تصل التحديثات دائمًا، والكاش للفتح دون اتصال بعد أول تحميل.
-const CACHE = "rafiqy-20270102-1";
-const SHELL = ["./", "index.html", "app.js?v=20270102-1", "app.css?v=20270102-1", "manifest.webmanifest", "icon.svg"];
+const CACHE = "rafiqy-20270102-2";
+const SHELL = ["./", "index.html", "app.js?v=20270102-2", "app.css?v=20270102-2", "manifest.webmanifest", "icon.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
