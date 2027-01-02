@@ -16,9 +16,33 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="stylesheet" href="app.css?v=20270101-1" />
   </head>
-  <body>
+  <body style="margin:0;background:#061630">
     <div data-rafiqy-root=""></div>
+    <div id="rafiqy-boot" dir="rtl" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#061630;color:#f3e9cf;font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:24px;z-index:9999">
+      <div style="font-size:34px;font-weight:800">رفيقي</div>
+      <div style="width:38px;height:38px;border-radius:50%;border:4px solid rgba(201,162,75,.25);border-top-color:#c9a24b;animation:rafiqy-spin 0.9s linear infinite"></div>
+      <div id="rafiqy-boot-msg" style="font-size:17px;font-weight:600">جارٍ التحميل…</div>
+      <div style="font-size:14px;opacity:.75">أول مرة ممكن تاخد ثواني، استنى شوية</div>
+      <style>@keyframes rafiqy-spin{to{transform:rotate(360deg)}}</style>
+    </div>
     <noscript>تطبيق رفيقي يحتاج تفعيل JavaScript.</noscript>
-    <script src="app.js?v=20270101-1" defer></script>
+    <script>
+      (function () {
+        var boot = document.getElementById("rafiqy-boot");
+        var root = document.querySelector("[data-rafiqy-root]");
+        var done = false;
+        function hide() { if (!done && root && root.children.length > 0) { done = true; boot.remove(); } }
+        if (root && window.MutationObserver) new MutationObserver(hide).observe(root, { childList: true });
+        var t = setInterval(hide, 300);
+        setTimeout(function () { clearInterval(t); }, 60000);
+        setTimeout(function () {
+          if (!done) {
+            var m = document.getElementById("rafiqy-boot-msg");
+            if (m) m.innerHTML = 'لسه بيحمّل… تأكد من النت وبعدين <a href="" style="color:#c9a24b">اضغط هنا لإعادة المحاولة</a>';
+          }
+        }, 25000);
+      })();
+    </script>
+    <script type="module" src="app.js?v=20270101-1"></script>
   </body>
 </html>
